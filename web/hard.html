@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>难词本</title>
+<style>
+  :root { --bg:#14151a; --card:#1e2028; --txt:#e8eaf0; --dim:#8b90a0; --accent:#5b8def; --hard:#e0684f; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html, body { height:100%; }
+  body { background:var(--bg); color:var(--txt); font-family:"Segoe UI","Noto Sans SC",sans-serif;
+         display:flex; flex-direction:column; max-width:640px; margin:0 auto; padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
+  #meta { display:flex; justify-content:space-between; align-items:center; color:var(--dim); font-size:13px; margin:14px 0 8px; }
+  #pos { font-variant-numeric:tabular-nums; }
+  .meta-r { display:flex; align-items:center; gap:12px; }
+  #topass { color:var(--accent); text-decoration:none; border:1px solid var(--accent); border-radius:6px;
+            padding:2px 8px; font-size:12px; white-space:nowrap; }
+  #topass:active, #topass:hover { background:var(--accent); color:#fff; }
+  #bar { height:4px; background:#262833; border-radius:2px; margin-bottom:4px; }
+  #fill { height:4px; background:var(--hard); border-radius:2px; width:0; transition:width .15s; }
+  #stage { flex:1; display:flex; flex-direction:column; justify-content:center; align-items:center;
+           text-align:center; min-height:220px; user-select:none; }
+  #word { font-size:clamp(44px, 12vw, 72px); font-weight:700; line-height:1.15; word-break:break-word; }
+  #rank { font-size:12px; color:#555a6a; margin-top:8px; font-variant-numeric:tabular-nums; }
+  #zh { font-size:clamp(15px, 4.5vw, 19px); color:#c8ccda; line-height:1.7; margin-top:18px;
+        white-space:pre-wrap; min-height:1.7em; }
+  #zh.hidden { visibility:hidden; }
+  #empty { display:none; flex:1; flex-direction:column; justify-content:center; align-items:center;
+           text-align:center; color:var(--dim); font-size:15px; line-height:2; }
+  #empty a { color:var(--accent); }
+  #nav { display:flex; gap:10px; margin:16px 0 10px; }
+  #nav button { flex:1; padding:17px 0; font-size:18px; font-weight:600; border:none; border-radius:11px;
+                background:#262833; color:var(--txt); cursor:pointer; }
+  #nav button:active { background:#3a3d4d; }
+  #rm { flex:0 0 96px !important; color:var(--hard); background:#2c2019 !important; }
+  #rm:active { background:#3a2a20 !important; }
+  #hint { text-align:center; color:#555a6a; font-size:12px; padding-bottom:10px; }
+</style>
+</head>
+<body>
+  <div id="meta">
+    <span id="pos">0 / 0</span>
+    <span class="meta-r">
+      <a id="topass" href="/pass">过词页</a>
+    </span>
+  </div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="stage">
+    <div id="word">…</div>
+    <div id="rank"></div>
+    <div id="zh" class="hidden"></div>
+    <div id="empty">难词本空了。<br>去<a href="/pass">过词页</a>点「标难词」收进来。</div>
+  </div>
+  <div id="nav">
+    <button id="prev">← 上一个</button>
+    <button id="next">下一个 →</button>
+    <button id="rm">移除</button>
+  </div>
+  <div id="hint">点中央区域看释义 · 再点收起 · 左右滑动翻页 · 电脑 ← → 键 · 移除=把当前词放回普通词表</div>
+<script>
+const POS_KEY = 'vocab_hard_pos_v1';
+let rows = [];
+let idx = 0;
+try { idx = +(localStorage.getItem(POS_KEY) || 0) || 0; } catch(e) { idx = 0; }
+
+function savePos() { localStorage.setItem(POS_KEY, String(idx)); }
+
+function render() {
+  const w = rows[idx];
+  const empty = document.getElementById('empty');
+  const wordEl = document.getElementById('word');
+  const zhEl = document.getElementById('zh');
+  const rankEl = document.getElementById('rank');
+  if (!rows.length) {
+    wordEl.textContent = '';
+    rankEl.textContent = '';
+    zhEl.textContent = '';
+    empty.style.display = 'flex';
+    document.getElementById('pos').textContent = '0 / 0';
+    document.getElementById('fill').style.width = '0';
+    return;
+  }
+  empty.style.display = 'none';
+  wordEl.textContent = w[1];
+  rankEl.textContent = '词频 #' + w[0];
+  zhEl.textContent = w[3];
+  zhEl.classList.add('hidden');
+  document.getElementById('pos').textContent = (idx + 1) + ' / ' + rows.length;
+  document.getElementById('fill').style.width = (100 * (idx + 1) / rows.length) + '%';
+}
+
+function go(d) {
+  if (!rows.length) return;
+  idx = Math.min(Math.max(idx + d, 0), rows.length - 1);
+  savePos(); render();
+}
+
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+document.getElementById('rm').onclick = () => {
+  const w = rows[idx];
+  if (!w) return;
+  const word = w[1];
+  const btn = document.getElementById('rm');
+  btn.disabled = true;
+  fetch('/api/hard', { method:'POST', headers:{'Content-Type':'application/json'},
+                       body: JSON.stringify({ word, op:'remove' }) })
+    .then(r => r.ok ? r.json() : Promise.reject())
+    .then(() => {
+      rows.splice(idx, 1);
+      if (idx >= rows.length) idx = Math.max(rows.length - 1, 0);
+      savePos(); render();
+      btn.disabled = false;
+    })
+    .catch(() => { btn.disabled = false; alert('移除失败，服务器没回应'); });
+};
+
+const stageEl = document.getElementById('stage');
+const zhEl2 = document.getElementById('zh');
+stageEl.onclick = () => { if (rows.length) zhEl2.classList.toggle('hidden'); };
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') go(-1);
+  else if (e.key === 'ArrowRight') go(1);
+});
+let tx = 0;
+stageEl.addEventListener('touchstart', e => { tx = e.touches[0].clientX; }, {passive:true});
+stageEl.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - tx;
+  if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
+}, {passive:true});
+
+fetch('/api/hard-data')
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(d => {
+    rows = d;
+    if (idx >= rows.length) idx = 0;
+    render();
+  })
+  .catch(() => { document.getElementById('word').textContent = '连不上服务器'; });
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.pyo
+
+# runtime temp files
+data/*.tmp
+
+# editor / OS
+.idea/
+.vscode/
+.DS_Store
